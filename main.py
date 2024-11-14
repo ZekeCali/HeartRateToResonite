@@ -25,34 +25,48 @@ logger.addHandler(logging.StreamHandler())
 
 async def hello_and_identify(websocket):
     global stage, connected, requestId, requestType
-    while True:
-        await asyncio.sleep(1)
-        # Authentication Steps
-        if connected:
-            if stage == 0:
-                stage += 2
-                # Hello!
+    while connected:
+        if stage == 0:
+            stage += 2
+            # Hello!
+            try:
                 await websocket.send(json.dumps({"op": 0, "d": {"obsWebSocketVersion": "5.1.0", "rpcVersion": 1}}))
                 print("Hello sent.")
-            
-            elif stage == 2:
-                stage += 1
-                # Pretend to be OBS
+                # Wait for a response from the client (optional, depending on protocol)
+                # response = await websocket.recv()
+            except Exception as e:
+                print(f"Error sending hello: {e}")
+                break
+
+        elif stage == 2:
+            stage += 1
+            # Pretend to be OBS
+            try:
                 await websocket.send(json.dumps({"op": 2, "d": {"negotiatedRpcVersion": 1}}))
                 print("Identified, setup complete. Waiting for heart rate data...")
-            
-            if requestId:
-                # Respond to requests
+
+            except Exception as e:
+                print(f"Error sending identification: {e}")
+                break
+
+        if requestId:
+            # Respond to requests
+            try:
                 await websocket.send(json.dumps({"op": 7, "d": {"requestType": requestType, "requestId": requestId, "requestStatus": {"result": True, "code": 100}}}))
                 requestId = ""
-    
+            except Exception as e:
+                print(f"Error sending response: {e}")
+                break
+        await asyncio.sleep(1)  # Adjust sleep time as needed
         
 async def onMessage(websocket):
     global stage, requestType, requestId, heartrate, lastHeartrate
 
     async for message in websocket:
         # Parse JSON message into a python dictionary
+        print("we got here")
         data = json.loads(message)
+        print(data)
 
         # If the message was eventSubscriptions, we can move to the next stage
         if "eventSubscriptions" in data and stage == 1:
@@ -75,6 +89,7 @@ async def onMessage(websocket):
             for client in clients:
                 if client != websocket:
                     try:
+                        print("heartrate sent over websocket to resonite")
                         await client.send(str(heartrate))
                     except Exception as e:
                         print(f"Caught exception: {e}")
